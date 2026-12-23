@@ -15,6 +15,39 @@ logger = logging.getLogger(__name__)
 HUBSPOT_BASE = "https://api.hubapi.com/crm/v3/objects/companies"
 
 
+HUBSPOT_INDUSTRY_MAP = {
+    "saas": "COMPUTER_SOFTWARE",
+    "b2b saas": "COMPUTER_SOFTWARE",
+    "software": "COMPUTER_SOFTWARE",
+    "cloud software": "COMPUTER_SOFTWARE",
+    "developer tools": "COMPUTER_SOFTWARE",
+    "hr tech": "COMPUTER_SOFTWARE",
+    "hr tech saas": "COMPUTER_SOFTWARE",
+    "fintech": "FINANCIAL_SERVICES",
+    "b2b fintech": "FINANCIAL_SERVICES",
+    "insurtech": "INSURANCE",
+    "healthtech": "HOSPITAL_HEALTH_CARE",
+    "cybersecurity": "COMPUTER_NETWORK_SECURITY",
+    "it services": "INFORMATION_TECHNOLOGY_AND_SERVICES",
+    "logistics": "LOGISTICS_AND_SUPPLY_CHAIN",
+    "e-commerce": "RETAIL",
+    "consulting": "MANAGEMENT_CONSULTING",
+    "ai": "COMPUTER_SOFTWARE",
+}
+
+
+def _map_hubspot_industry(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    low = raw.strip().lower()
+    if low in HUBSPOT_INDUSTRY_MAP:
+        return HUBSPOT_INDUSTRY_MAP[low]
+    for key, enum_val in HUBSPOT_INDUSTRY_MAP.items():
+        if key in low:
+            return enum_val
+    return None
+
+
 def _permitted_hubspot_properties(company: Company) -> dict[str, str]:
     """Explicitly allow-listed fields synced to HubSpot. Never overwrites manual owner notes."""
     props: dict[str, str] = {
@@ -25,8 +58,9 @@ def _permitted_hubspot_properties(company: Company) -> dict[str, str]:
         props["website"] = company.website
     if company.country:
         props["country"] = company.country
-    if company.industry:
-        props["industry"] = company.industry
+    mapped_industry = _map_hubspot_industry(company.industry)
+    if mapped_industry:
+        props["industry"] = mapped_industry
     if company.description:
         props["description"] = company.description[:1000]
     return props
@@ -92,7 +126,12 @@ def sync_company_to_crm(db: Session, company: Company) -> CRMSync:
 
     try:
         with httpx.Client(timeout=settings.request_timeout_seconds, headers=headers) as client:
-            existing_id = sync_record.external_record_id or _find_hubspot_company_by_domain(client, company.domain)
+            stored_live_id = (
+                sync_record.external_record_id
+                if (sync_record.external_record_id and not sync_record.is_simulated and not sync_record.external_record_id.startswith("sim-hs-"))
+                else None
+            )
+            existing_id = stored_live_id or _find_hubspot_company_by_domain(client, company.domain)
             if existing_id:
                 resp = client.patch(f"{HUBSPOT_BASE}/{existing_id}", json={"properties": props})
                 resp.raise_for_status()

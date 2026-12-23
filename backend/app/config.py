@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./gtm.db"
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-3-5-sonnet-20241022"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
     hubspot_access_token: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
     request_timeout_seconds: float = 10.0
@@ -22,6 +24,26 @@ class Settings(BaseSettings):
     @property
     def is_claude_configured(self) -> bool:
         return bool(self.anthropic_api_key.strip())
+
+    @property
+    def is_gemini_configured(self) -> bool:
+        return bool(self.gemini_api_key.strip())
+
+    @property
+    def active_ai_provider(self) -> str:
+        if self.is_claude_configured:
+            return "anthropic"
+        if self.is_gemini_configured:
+            return "gemini"
+        return "demo"
+
+    @property
+    def active_ai_model(self) -> str:
+        if self.is_claude_configured:
+            return self.anthropic_model
+        if self.is_gemini_configured:
+            return self.gemini_model
+        return "demo-rule-engine"
 
     @property
     def is_hubspot_configured(self) -> bool:

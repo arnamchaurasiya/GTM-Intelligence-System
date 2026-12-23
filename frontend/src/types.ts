@@ -162,7 +162,9 @@ export interface ScoringConfig {
 
 export interface IntegrationsStatus {
   database: { kind: string; status: string };
+  ai: { active_provider: string; active_model: string };
   claude: { configured: boolean; mode: string; model: string };
+  gemini: { configured: boolean; mode: string; model: string };
   hubspot: { configured: boolean; mode: string; mapped_fields: string[] };
 }
 

@@ -102,7 +102,10 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "database": settings.database_kind,
-        "claude_mode": "live" if settings.is_claude_configured else "demo",
+        "ai_provider": settings.active_ai_provider,
+        "ai_model": settings.active_ai_model,
+        "claude_mode": "live" if settings.is_claude_configured else "unconfigured",
+        "gemini_mode": "live" if settings.is_gemini_configured else "unconfigured",
         "hubspot_mode": "live" if settings.is_hubspot_configured else "simulated",
     }
 
@@ -535,10 +538,21 @@ def update_scoring_settings(
 def get_integrations_status() -> dict[str, Any]:
     return {
         "database": {"kind": settings.database_kind, "status": "connected"},
+        "ai": {
+            "active_provider": settings.active_ai_provider,
+            "active_model": settings.active_ai_model,
+        },
         "claude": {
             "configured": settings.is_claude_configured,
-            "mode": "live" if settings.is_claude_configured else "demo",
+            "mode": "live" if settings.is_claude_configured else "unconfigured",
             "model": settings.anthropic_model,
+        },
+        "gemini": {
+            "configured": settings.is_gemini_configured,
+            "mode": "fallback" if settings.is_claude_configured and settings.is_gemini_configured else (
+                "live" if settings.is_gemini_configured else "unconfigured"
+            ),
+            "model": settings.gemini_model,
         },
         "hubspot": {
             "configured": settings.is_hubspot_configured,

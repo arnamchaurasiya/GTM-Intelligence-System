@@ -132,51 +132,104 @@ def _build_mock_research(company: Company, latest_score_total: int | None, class
     )
 
 
+def _call_anthropic(context: dict, api_key: str, model: str) -> ResearchOutputPayload:
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=api_key, timeout=30.0)
+    message = client.messages.create(
+        model=model,
+        max_tokens=1200,
+        system=SYSTEM_PROMPT,
+        messages=[
+            {
+                "role": "user",
+                "content": f"Analyze this untrusted company profile JSON and return the structured research JSON:\n{json.dumps(context, indent=2)}",
+            }
+        ],
+    )
+    raw_text = message.content[0].text
+    return ResearchOutputPayload.model_validate(_extract_json(raw_text))
+
+
+def _call_gemini(context: dict, api_key: str, model: str) -> ResearchOutputPayload:
+    import httpx
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    body = {
+        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": f"Analyze this untrusted company profile JSON and return the structured research JSON:\n{json.dumps(context, indent=2)}"
+                    }
+                ],
+            }
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.2,
+        },
+    }
+    with httpx.Client(timeout=30.0) as client:
+        resp = client.post(url, headers={"x-goog-api-key": api_key}, json=body)
+        resp.raise_for_status()
+        data = resp.json()
+    raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+    return ResearchOutputPayload.model_validate(_extract_json(raw_text))
+
+
 def generate_research(db: Session, company: Company) -> AIResearch:
     settings = get_settings()
     latest_score = company.scores[0] if company.scores else None
     score_total = latest_score.total_score if latest_score else None
     score_class = latest_score.classification if latest_score else None
 
+    context = {
+        "name": company.name,
+        "domain": company.domain,
+        "website": company.website,
+        "country": company.country,
+        "industry": company.industry,
+        "employee_range": company.employee_range,
+        "business_model": company.business_model,
+        "description": company.description,
+        "compliance_keywords_detected": company.compliance_keywords,
+        "tech_stack_detected": company.tech_stack,
+        "icp_score": score_total,
+        "icp_classification": score_class,
+    }
+
+    payload: ResearchOutputPayload | None = None
     is_mock = 0
     model_name = settings.anthropic_model
+    actor = "claude_agent"
 
+    # 1. Primary: Anthropic Claude (if configured)
     if settings.is_claude_configured:
-        import anthropic
+        try:
+            payload = _call_anthropic(context, settings.anthropic_api_key, settings.anthropic_model)
+            model_name = settings.anthropic_model
+            actor = "claude_agent"
+        except Exception as exc:
+            logger.warning("Anthropic research failed for %s: %s", company.domain, exc)
 
-        context = {
-            "name": company.name,
-            "domain": company.domain,
-            "website": company.website,
-            "country": company.country,
-            "industry": company.industry,
-            "employee_range": company.employee_range,
-            "business_model": company.business_model,
-            "description": company.description,
-            "compliance_keywords_detected": company.compliance_keywords,
-            "tech_stack_detected": company.tech_stack,
-            "icp_score": score_total,
-            "icp_classification": score_class,
-        }
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=30.0)
-        message = client.messages.create(
-            model=settings.anthropic_model,
-            max_tokens=1200,
-            system=SYSTEM_PROMPT,
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"Analyze this untrusted company profile JSON and return the structured research JSON:\n{json.dumps(context, indent=2)}",
-                }
-            ],
-        )
-        raw_text = message.content[0].text
-        parsed_dict = _extract_json(raw_text)
-        payload = ResearchOutputPayload.model_validate(parsed_dict)
-    else:
-        logger.info("ANTHROPIC_API_KEY not configured; generating labeled demo research for %s", company.domain)
+    # 2. Fallback: Gemini (if Anthropic is not configured or failed)
+    if payload is None and settings.is_gemini_configured:
+        try:
+            payload = _call_gemini(context, settings.gemini_api_key, settings.gemini_model)
+            model_name = settings.gemini_model
+            actor = "gemini_agent"
+        except Exception as exc:
+            logger.warning("Gemini fallback failed for %s: %s", company.domain, exc)
+
+    # 3. Last-resort deterministic demo mode
+    if payload is None:
+        logger.info("No live AI provider succeeded; generating labeled demo research for %s", company.domain)
         payload = _build_mock_research(company, score_total, score_class)
-        model_name = "demo-rule-engine (no API key)"
+        model_name = "demo-rule-engine (no live provider)"
+        actor = "demo_research_agent"
         is_mock = 1
 
     report = AIResearch(
@@ -204,8 +257,8 @@ def generate_research(db: Session, company: Company) -> AIResearch:
             entity_type="company",
             entity_id=company.id,
             action="research_generated",
-            actor="claude_agent" if not is_mock else "demo_research_agent",
-            changes={"model": model_name, "confidence": payload.confidence_level, "is_mock": bool(is_mock)},
+            actor=actor,
+            changes={"model": model_name, "provider": actor, "confidence": payload.confidence_level, "is_mock": bool(is_mock)},
         )
     )
     db.commit()

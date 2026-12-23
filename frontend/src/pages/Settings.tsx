@@ -74,17 +74,22 @@ export const Settings: React.FC = () => {
 
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Claude API</h2>
-              <Badge tone={integrations.claude.configured ? 'green' : 'amber'}>
-                {integrations.claude.mode}
+              <h2 className="text-sm font-semibold text-slate-900">AI Research Provider</h2>
+              <Badge tone={integrations.ai.active_provider === 'demo' ? 'amber' : 'green'}>
+                {integrations.ai.active_provider === 'anthropic'
+                  ? 'Claude live'
+                  : integrations.ai.active_provider === 'gemini'
+                    ? 'Gemini fallback live'
+                    : 'demo'}
               </Badge>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Model: <strong className="text-slate-700">{integrations.claude.model}</strong>
+              Active model: <strong className="text-slate-700">{integrations.ai.active_model}</strong>
             </p>
-            {!integrations.claude.configured && (
-              <p className="mt-1 text-[11px] text-amber-700">Set ANTHROPIC_API_KEY in .env for live AI research.</p>
-            )}
+            <div className="mt-1.5 space-y-0.5 text-[11px] text-slate-500">
+              <div>Primary (Claude): {integrations.claude.configured ? 'Configured' : 'Not set'}</div>
+              <div>Fallback (Gemini): {integrations.gemini.configured ? 'Configured' : 'Not set'}</div>
+            </div>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

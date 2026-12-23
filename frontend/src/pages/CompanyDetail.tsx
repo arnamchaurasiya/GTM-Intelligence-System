@@ -275,7 +275,13 @@ export const CompanyDetail: React.FC<Props> = ({ companyId, onBack }) => {
               {research && (
                 <div className="flex items-center gap-2">
                   <Badge tone={statusTone(research.confidence)}>Confidence: {research.confidence}</Badge>
-                  {research.is_mock ? <Badge tone="amber">Demo mode</Badge> : <Badge tone="green">Claude live</Badge>}
+                  {research.is_mock ? (
+                    <Badge tone="amber">Demo mode</Badge>
+                  ) : research.model_name.toLowerCase().includes('gemini') ? (
+                    <Badge tone="green">Gemini live</Badge>
+                  ) : (
+                    <Badge tone="green">Claude live</Badge>
+                  )}
                 </div>
               )}
             </div>

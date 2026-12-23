@@ -12,6 +12,7 @@ _tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp_db.close()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
 os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["GEMINI_API_KEY"] = ""
 os.environ["HUBSPOT_ACCESS_TOKEN"] = ""
 
 from app.main import app  # noqa: E402
@@ -37,7 +38,7 @@ def test_health_endpoint(client):
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
-    assert body["claude_mode"] == "demo"
+    assert body["ai_provider"] == "demo"
     assert body["hubspot_mode"] == "simulated"
 
 
